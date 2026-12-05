@@ -1,24 +1,33 @@
 import { createClient } from '@supabase/supabase-js';
 
-const url = process.env.SUPABASE_URL;
-const anonKey = process.env.SUPABASE_ANON_KEY;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-export function getAdminDb() {
-  if (!url || !serviceRoleKey) throw new Error('Supabase server environment is not configured.');
-  return createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+function required(env, name) {
+  const value = env[name];
+  if (!value) throw new Error(`Missing server environment variable: ${name}`);
+  return value;
 }
 
-export function getAuthClient() {
-  if (!url || !anonKey) throw new Error('Supabase auth environment is not configured.');
-  return createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+export function getAdminDb(env) {
+  const url = required(env, 'SUPABASE_URL');
+  const serviceRoleKey = required(env, 'SUPABASE_SERVICE_ROLE_KEY');
+  return createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
 }
 
-export async function requireAdmin(req) {
-  const header = req.headers.authorization || '';
+export function getAuthClient(env) {
+  const url = required(env, 'SUPABASE_URL');
+  const anonKey = required(env, 'SUPABASE_ANON_KEY');
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+}
+
+export async function requireAdmin(request, env) {
+  const header = request.headers.get('Authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) return { error: 'برای این عملیات باید وارد مدیریت شوی.', status: 401 };
-  const auth = getAuthClient();
+
+  const auth = getAuthClient(env);
   const { data, error } = await auth.auth.getUser(token);
   if (error || !data?.user || data.user.app_metadata?.role !== 'admin') {
     return { error: 'دسترسی مدیریت تأیید نشد.', status: 403 };
@@ -57,4 +66,17 @@ export function fromClientProduct(body) {
     tag: String(body.tag || '').trim().slice(0, 80),
     images: Array.isArray(body.images) ? body.images : []
   };
+}
+
+export function json(data, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: { 'Cache-Control': 'no-store' }
+  });
+}
+
+export function errorResponse(error, label, publicMessage) {
+  // Detailed errors remain in Cloudflare logs; do not expose secrets to visitors.
+  console.error(label, error);
+  return json({ error: publicMessage }, 500);
 }

@@ -3,12 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vercel dev"
+    "dev": "wrangler pages dev ."
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0"
   },
   "devDependencies": {
-    "vercel": "^48.0.0"
+    "wrangler": "^4.0.0"
   }
 }
